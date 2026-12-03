@@ -14,6 +14,39 @@ func TestEncode(t *testing.T) {
 	}
 }
 
+func TestBootstrapFitsCommandLine(t *testing.T) {
+	if n := len(encode(bootstrap)); n > 2000 {
+		t.Errorf("encoded bootstrap is %d characters", n)
+	}
+}
+
+func TestRunLargeScriptViaStdin(t *testing.T) {
+	if _, err := exec.LookPath("pwsh"); err != nil {
+		t.Skip("pwsh not available")
+	}
+	script := "# " + strings.Repeat("x", 40000) + "\ntry {\n  Write-Output 'héllo ✓ 日本'\n  throw 'boom'\n} catch {\n  [Console]::Error.WriteLine('caught')\n  exit 7\n}\n"
+	r, err := (Exec{}).Run(context.Background(), script, nil, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ExitCode != 7 || !strings.Contains(r.Stdout, "héllo ✓ 日本") || !strings.Contains(r.Stderr, "caught") {
+		t.Errorf("exit %d stdout %q stderr %q", r.ExitCode, r.Stdout, r.Stderr)
+	}
+}
+
+func TestRunPropagatesFailureExitCode(t *testing.T) {
+	if _, err := exec.LookPath("pwsh"); err != nil {
+		t.Skip("pwsh not available")
+	}
+	r, err := (Exec{}).Run(context.Background(), "$ErrorActionPreference='Stop'\n(Get-Module -ListAvailable No.Such.Module | Select-Object -First 1).Version.ToString()", nil, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ExitCode == 0 {
+		t.Errorf("a failing script must exit non-zero, got stdout %q stderr %q", r.Stdout, r.Stderr)
+	}
+}
+
 func TestEmbeddedScripts(t *testing.T) {
 	for name, s := range map[string]string{
 		"catalog": CatalogScript, "update": UpdateScript, "run": RunScript,

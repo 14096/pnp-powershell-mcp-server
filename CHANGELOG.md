@@ -3,6 +3,10 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.0.12] - 2026-12-03
+
+- fix: `pnpRunCmdlet` no longer fails on Windows. The embedded `run.ps1` script (about 35,000 characters once encoded) exceeded the Windows command-line limit of 32,767 characters when passed via `-EncodedCommand`. All scripts are now sent to `pwsh` on stdin (read as UTF-8) through a small bootstrap command, so script size no longer matters on any platform. The expression is still passed through an environment variable.
+
 ## [0.0.11] - 2026-11-12
 
 - New read-only tool `pnpTestConnection`: connects to a SharePoint site and reads its title and URL to verify access, without returning tokens or credentials. It uses the configured `--url` automatic connection, or takes `siteUrl` with either `clientId` or a persisted-connection `profile`.

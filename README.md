@@ -37,7 +37,7 @@ To build from source, additionally: Go (see `go.mod`).
 git clone https://github.com/14096/pnp-powershell-mcp-server.git
 cd pnp-powershell-mcp-server
 make build        # -> bin/pnp-powershell-mcp-server
-bin/pnp-powershell-mcp-server version   # print the version, e.g. v0.0.10
+bin/pnp-powershell-mcp-server version   # print the version, e.g. v0.0.12
 ```
 
 Or install straight from GitHub with Go (the binary lands in `$(go env GOPATH)/bin`):

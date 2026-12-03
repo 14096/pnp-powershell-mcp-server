@@ -120,7 +120,8 @@ func (e Exec) Run(ctx context.Context, script string, env map[string]string, tim
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "pwsh", "-NoProfile", "-NonInteractive", "-NoLogo", "-EncodedCommand", encode(script))
+	cmd := exec.CommandContext(ctx, "pwsh", "-NoProfile", "-NonInteractive", "-NoLogo", "-EncodedCommand", encode(bootstrap))
+	cmd.Stdin = strings.NewReader(script)
 	cmd.Env = inheritedEnv(os.Environ(), e.ExtraEnv)
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
@@ -148,6 +149,8 @@ func (e Exec) Run(ctx context.Context, script string, env map[string]string, tim
 	}
 	return res, nil
 }
+
+const bootstrap = `& ([scriptblock]::Create([IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.UTF8Encoding]::new($false)).ReadToEnd()))`
 
 func encode(script string) string {
 	u := utf16.Encode([]rune(script))
