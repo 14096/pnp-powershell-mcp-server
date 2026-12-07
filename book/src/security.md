@@ -8,7 +8,7 @@ Before execution, the server parses and checks the expression. Read-only PnP ope
 
 - Destructive actions such as `Remove-*`, `Clear-*`, `Reset-*`, or `.Delete()`.
 - Permission changes, privilege changes, app deployment, and write operations through REST or batch methods.
-- Local file or environment access, external programs, arbitrary code execution, and commands outside the recognized safe PnP and formatting commands.
+- Local file or environment access (including PnP cmdlets that take a local path such as `-Path`, `-Out` or `-AsFile`), external programs, arbitrary code execution, and commands outside the recognized safe PnP and formatting commands.
 - Updating PnP.PowerShell with `pnpRefreshCmdlets` and `update: true`.
 
 The complete categories and examples are maintained in the [README security section](https://github.com/14096/pnp-powershell-mcp-server/blob/main/README.md#security-and-confirmation-of-risky-operations).

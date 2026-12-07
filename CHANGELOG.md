@@ -3,6 +3,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.0] - 2026-12-07
+
+- PnP.PowerShell cmdlets that read or write the local filesystem now require confirmation, like `Get-Content` and `Set-Content` already did. This covers parameters such as `-Path`, `-Out`, `-OutPath`, `-LiteralPath`, `-AsFile` and `-CertificatePath` (including abbreviations, positional arguments, splatting and values bound from the pipeline), for example `Get-PnPFile -AsFile`, `Add-PnPFile -Path` and `Get-PnPSiteTemplate -Out`. `-Path` on SharePoint-path cmdlets such as `Set-PnPList` and the `*-PnPEntraIDAppFilePermission` cmdlets is exempt.
+- fix: `Format-Table`, `Format-List`, `Format-Wide` and `Format-Custom` no longer ask for confirmation. `Format` was on the destructive verb list (meant for `Format-Volume`), which took precedence over the safe-command list. Other `Format-*` commands still require confirmation because they are not on the safe list.
+
 ## [0.0.12] - 2026-12-03
 
 - fix: `pnpRunCmdlet` no longer fails on Windows. The embedded `run.ps1` script (about 35,000 characters once encoded) exceeded the Windows command-line limit of 32,767 characters when passed via `-EncodedCommand`. All scripts are now sent to `pwsh` on stdin (read as UTF-8) through a small bootstrap command, so script size no longer matters on any platform. The expression is still passed through an environment variable.

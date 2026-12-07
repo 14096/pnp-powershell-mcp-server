@@ -37,7 +37,7 @@ To build from source, additionally: Go (see `go.mod`).
 git clone https://github.com/14096/pnp-powershell-mcp-server.git
 cd pnp-powershell-mcp-server
 make build        # -> bin/pnp-powershell-mcp-server
-bin/pnp-powershell-mcp-server version   # print the version, e.g. v0.0.12
+bin/pnp-powershell-mcp-server version   # print the version, e.g. v0.1.0
 ```
 
 Or install straight from GitHub with Go (the binary lands in `$(go env GOPATH)/bin`):
@@ -201,6 +201,21 @@ cmdlet search and docs; for real tenant access use the local binary.
 - PowerShell scripts live in `internal/pwsh/scripts/*.ps1` and are embedded at
   build time, so rebuild after editing them.
 
+## Flags
+
+All flags also have an environment variable where listed. Run with `--help` for
+the full text.
+
+| Flag                               | Env var                                             | Purpose                                                                           |
+| ---------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `--url`, `--client-id`, `--tenant` | `PNP_MCP_URL`, `PNP_MCP_CLIENTID`, `PNP_MCP_TENANT` | Connect automatically to one site before every run                                |
+| `--persisted-connections`          | `PNP_MCP_PERSISTED_CONNECTIONS`                     | JSON array (or `@file`) of tenants and client IDs whose persisted login is reused |
+| `--strict-connections`             | `PNP_MCP_STRICT_CONNECTIONS=1`                      | Refuse `Connect-PnPOnline` to tenants not in `--persisted-connections`            |
+| `--pass-env`                       | `PNP_MCP_PASS_ENV`                                  | Extra environment variable names to pass to PowerShell                            |
+| `--elicitation`                    |                                                     | Use the client's native confirmation prompt                                       |
+| `--debug`                          |                                                     | Verbose logging to stderr (includes executed expressions)                         |
+| `--version`, `version`             |                                                     | Print the version and exit                                                        |
+
 ## Tools
 
 | Tool                | Purpose                                                                                                                                                  |
@@ -262,8 +277,14 @@ What counts as risky:
   as `-SharingCapability`
 - `pnpRefreshCmdlets` with `update: true` (installs code from PSGallery)
 - Destructive verbs: `Remove-*`, `Clear-*`, `Reset-*`, `Revoke-*`, `Unpublish-*`,
-  `Uninstall-*`, `Unregister-*`, `Disable-*`, `Deny-*`, `Stop-*`, `Restart-*`, `Format-*`
+  `Uninstall-*`, `Unregister-*`, `Disable-*`, `Deny-*`, `Stop-*`, `Restart-*`
   (aliases like `rm`/`del` are resolved)
+- PnP cmdlets that read or write the local filesystem, detected by their
+  parameters: `-Path`, `-LiteralPath`, `-Out`, `-OutPath`, `-AsFile`,
+  `-CertificatePath` and similar (also when abbreviated, positional, splatted or
+  piped), for example `Get-PnPFile -AsFile`, `Add-PnPFile -Path` or
+  `Get-PnPSiteTemplate -Out`. `-Path` on cmdlets where it is a SharePoint path
+  (`Set-PnPList`, `*-PnPEntraIDAppFilePermission`) is not affected
 - Write calls through `Invoke-PnPSPRestMethod` / `Invoke-PnPGraphMethod`
   (any `-Method` other than `Get`) and `Invoke-PnPBatch`
 - Method calls such as `.Delete()`, `.DeleteObject()`, `.Recycle()`

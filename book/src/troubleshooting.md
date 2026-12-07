@@ -26,4 +26,4 @@ Use the returned `offset` to continue, or preferably narrow the cmdlet query wit
 
 ## Logs and caches
 
-Server logs are written to **stderr**; stdout is reserved for the MCP protocol. The cmdlet catalog is stored under the user's cache directory at `pnp-powershell-mcp-server/catalog.json`. Documentation is cached under `pnp-powershell-mcp-server/docs/<module-version>/`. Cache files are owner-only. Removing a cache file forces the relevant data to be rebuilt or fetched again.
+Server logs are written to **stderr**; stdout is reserved for the MCP protocol. Start the server with `--debug` for verbose logs (they include the executed expressions). The cmdlet catalog is stored under the user's cache directory at `pnp-powershell-mcp-server/catalog.json`. Documentation is cached under `pnp-powershell-mcp-server/docs/<module-version>/`. Cache files are owner-only. Removing a cache file forces the relevant data to be rebuilt or fetched again.

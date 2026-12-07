@@ -21,7 +21,7 @@ import (
 	"github.com/14096/pnp-powershell-mcp-server/internal/server"
 )
 
-var version = "dev"
+var version = "0.1.0"
 
 func resolveVersion() string {
 	if version != "dev" && version != "" {

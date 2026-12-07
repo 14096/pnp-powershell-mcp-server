@@ -22,12 +22,16 @@ Before using the MCP server tools, ensure the following are installed:
 
 ## Authentication
 
-The MCP server does **not** manage authentication. You must call `Connect-PnPOnline`
-yourself in a PowerShell session before invoking cmdlets through `pnpRunCmdlet`.
+By default the MCP server does **not** manage authentication. Sign in once with a
+persisted login (`Connect-PnPOnline ... -Interactive -ClientId "<app-id>" -PersistLogin`)
+in a PowerShell session, then include `Connect-PnPOnline` for the site in the
+expression passed to `pnpRunCmdlet`. Each invocation spawns a fresh `pwsh` process,
+so a connection object is never shared between calls; only the token cache is.
 
-`Connect-PnPOnline` stores a token cache to disk. Each `pnpRunCmdlet` invocation
-spawns a fresh `pwsh` process that reads this cache automatically, so you only need
-to connect once per session (or when the token expires).
+The server can also connect for you: with `--url` (and `--client-id`) it connects
+before every call, and `--persisted-connections` fills in the client ID for known
+tenants. When it does, do not call `Connect-PnPOnline` yourself unless you target
+another site. Use `pnpTestConnection` to check access.
 
 ### Interactive / Device Code (development & testing)
 
@@ -38,6 +42,8 @@ Connect-PnPOnline -Url "https://<tenant>.sharepoint.com" -DeviceLogin
 ```
 
 ### Certificate-based (recommended for CI/CD and automation)
+
+`-CertificatePath` reads a local file, so the user is asked to confirm the call.
 
 ```powershell
 Connect-PnPOnline -Url "https://<tenant>.sharepoint.com" `
@@ -55,12 +61,9 @@ Connect-PnPOnline -Url "https://<tenant>.sharepoint.com" -ManagedIdentity
 
 ### Check connection state before running cmdlets
 
-```powershell
-$conn = Get-PnPConnection
-if ($null -eq $conn) {
-    Write-Error "Not connected. Call Connect-PnPOnline first."
-}
-```
+Use `pnpTestConnection`. Avoid `Get-PnPConnection` in expressions: it exposes
+connection details and requires confirmation, and the connection does not
+survive between calls anyway.
 
 ---
 
