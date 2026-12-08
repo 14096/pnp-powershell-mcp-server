@@ -159,7 +159,7 @@ func TestStructuredContent(t *testing.T) {
 func TestWarningsReturned(t *testing.T) {
 	runner := &fakeRunner{res: pwsh.Result{Stdout: "ok\n", Stderr: "WARNING: careful\n"}}
 	s := newTestServer(t, "", runner)
-	if out := callRun(t, connect(t, s, nil), "Get-Date"); !strings.Contains(out, "[WARNINGS]\nWARNING: careful") {
+	if out := callRun(t, connect(t, s, nil), "Get-Date"); !strings.Contains(out, "**Warnings**\n- WARNING: careful") {
 		t.Errorf("warnings missing: %s", out)
 	}
 }
@@ -180,5 +180,30 @@ func TestProgressNotifications(t *testing.T) {
 	}
 	if n.Load() == 0 {
 		t.Error("expected progress notifications")
+	}
+}
+
+func TestWithoutStructuredContent(t *testing.T) {
+	ctx := context.Background()
+	runner := &fakeRunner{res: pwsh.Result{Stdout: `[{"Title":"A"}]`}}
+	s := newTestServer(t, "", runner)
+	WithoutStructuredContent()(s)
+	cs := connect(t, s, nil)
+
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tl := range tools.Tools {
+		if tl.OutputSchema != nil {
+			t.Errorf("%s still has an output schema", tl.Name)
+		}
+	}
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "pnpRunCmdlet", Arguments: map[string]any{"expression": "Get-PnPList"}})
+	if err != nil || res.IsError || res.StructuredContent != nil {
+		t.Fatalf("err=%v res=%+v", err, res)
+	}
+	if out := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(out, "| Title |") {
+		t.Errorf("markdown missing: %s", out)
 	}
 }

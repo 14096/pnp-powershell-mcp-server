@@ -31,9 +31,17 @@ func clampMaxChars(n int) int {
 func formatOutput(out string, limit int) string { return formatOutputAt(out, limit, 0) }
 
 func formatOutputAt(out string, limit, offset int) string {
+	body, notice := formatOutputParts(out, limit, offset)
+	if notice == "" {
+		return body
+	}
+	return body + "\n\n" + notice
+}
+
+func formatOutputParts(out string, limit, offset int) (string, string) {
 	out = strings.TrimSpace(out)
 	if out == "" {
-		return "(no output)"
+		return "(no output)", ""
 	}
 	if compact, ok := compactJSON(out); ok {
 		out = compact
@@ -43,16 +51,16 @@ func formatOutputAt(out string, limit, offset int) string {
 		var items []json.RawMessage
 		if json.Unmarshal([]byte(out), &items) == nil {
 			if offset == 0 && len(out) <= limit {
-				return out
+				return out, ""
 			}
 			if offset >= len(items) {
-				return fmt.Sprintf("[]\n\n[PAGE] offset %d is past the end; the result has %d items.", offset, len(items))
+				return "[]", fmt.Sprintf("[PAGE] offset %d is past the end; the result has %d items.", offset, len(items))
 			}
 			return truncateArray(items, offset, len(out), limit)
 		}
 	}
 	if offset == 0 && len(out) <= limit {
-		return out
+		return out, ""
 	}
 	return truncateText(out, offset, limit)
 }
@@ -68,7 +76,7 @@ func compactJSON(s string) (string, bool) {
 	return buf.String(), true
 }
 
-func truncateArray(all []json.RawMessage, offset, total, limit int) string {
+func truncateArray(all []json.RawMessage, offset, total, limit int) (string, string) {
 	items := all[offset:]
 	budget := limit - 2
 	var kept []json.RawMessage
@@ -88,33 +96,33 @@ func truncateArray(all []json.RawMessage, offset, total, limit int) string {
 	end := offset + len(kept)
 	if end >= len(all) {
 		if offset == 0 {
-			return string(body)
+			return string(body), ""
 		}
-		return fmt.Sprintf("%s\n\n[PAGE] Showing items %d-%d of %d (end of result).", body, offset+1, end, len(all))
+		return string(body), fmt.Sprintf("[PAGE] Showing items %d-%d of %d (end of result).", offset+1, end, len(all))
 	}
-	return fmt.Sprintf("%s\n\n[TRUNCATED] Showing %d of %d items (items %d-%d, %d of %d chars). Call again with offset=%d for the next page. %s Or raise maxChars (max %d).",
-		body, len(kept), len(all), offset+1, end, len(body), total, end, narrowHint, maxMaxChars)
+	return string(body), fmt.Sprintf("[TRUNCATED] Showing %d of %d items (items %d-%d, %d of %d chars). Call again with offset=%d for the next page. %s Or raise maxChars (max %d).",
+		len(kept), len(all), offset+1, end, len(body), total, end, narrowHint, maxMaxChars)
 }
 
-func truncateText(out string, offset, limit int) string {
+func truncateText(out string, offset, limit int) (string, string) {
 	for offset < len(out) && !utf8.RuneStart(out[offset]) {
 		offset++
 	}
 	if offset >= len(out) {
-		return fmt.Sprintf("(no output)\n\n[PAGE] offset %d is past the end; the result has %d chars.", offset, len(out))
+		return "(no output)", fmt.Sprintf("[PAGE] offset %d is past the end; the result has %d chars.", offset, len(out))
 	}
 	rest := out[offset:]
 	if len(rest) <= limit {
 		if offset == 0 {
-			return rest
+			return rest, ""
 		}
-		return fmt.Sprintf("%s\n\n[PAGE] Showing chars %d-%d of %d (end of result).", rest, offset, len(out), len(out))
+		return rest, fmt.Sprintf("[PAGE] Showing chars %d-%d of %d (end of result).", offset, len(out), len(out))
 	}
 	cut := rest[:limit]
 	if i := strings.LastIndexByte(cut, '\n'); i > limit/2 {
 		cut = cut[:i]
 	}
 	cut = strings.ToValidUTF8(cut, "")
-	return fmt.Sprintf("%s\n\n[TRUNCATED] Showing %d of %d chars (%d of %d lines). Call again with offset=%d for the next page. %s Or raise maxChars (max %d).",
-		cut, len(cut), len(out), strings.Count(cut, "\n")+1, strings.Count(out, "\n")+1, offset+len(cut), narrowHint, maxMaxChars)
+	return cut, fmt.Sprintf("[TRUNCATED] Showing %d of %d chars (%d of %d lines). Call again with offset=%d for the next page. %s Or raise maxChars (max %d).",
+		len(cut), len(out), strings.Count(cut, "\n")+1, strings.Count(out, "\n")+1, offset+len(cut), narrowHint, maxMaxChars)
 }

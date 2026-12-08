@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-08
+
+- Tool output is now Markdown so it looks the same in every client: JSON arrays of objects become tables (up to 50 rows, 8 columns), objects become `key: value` lists, other JSON is fenced, and warnings and notes are a list and blockquotes. Docs, search, module status and connection results use a consistent `###` title and list layout. Text blocks carry `audience` annotations.
+- `structuredContent` no longer repeats the text: the `output` field of `pnpRunCmdlet` and the `markdown` field of `pnpGetCmdletDocs` were removed.
+- New `--no-structured-output` flag (`PNP_MCP_NO_STRUCTURED_OUTPUT=1`) returns only the Markdown text, without `structuredContent` or output schemas, for clients that show the structured JSON instead of the text.
+- The module info tool now returns a Markdown list instead of JSON text.
+- The `[NOTE]`, `[WARNINGS]` and `[TRUNCATED]` markers are now Markdown blockquotes and lists (`> **Note:**`, `**Warnings**`, `> **[TRUNCATED]**`). Table columns keep the JSON key order, and with `--no-structured-output` output that a table would shorten is returned as full JSON instead.
+
 ## [0.1.0] - 2026-12-07
 
 - PnP.PowerShell cmdlets that read or write the local filesystem now require confirmation, like `Get-Content` and `Set-Content` already did. This covers parameters such as `-Path`, `-Out`, `-OutPath`, `-LiteralPath`, `-AsFile` and `-CertificatePath` (including abbreviations, positional arguments, splatting and values bound from the pipeline), for example `Get-PnPFile -AsFile`, `Add-PnPFile -Path` and `Get-PnPSiteTemplate -Out`. `-Path` on SharePoint-path cmdlets such as `Set-PnPList` and the `*-PnPEntraIDAppFilePermission` cmdlets is exempt.

@@ -43,6 +43,7 @@ type Server struct {
 	conn             Connection
 	persisted        []PersistedConnection
 	strict           bool
+	noStructured     bool
 }
 
 type Option func(*Server)
@@ -62,6 +63,8 @@ func WithPersistedConnections(p []PersistedConnection) Option {
 }
 
 func WithStrictConnections() Option { return func(s *Server) { s.strict = true } }
+
+func WithoutStructuredContent() Option { return func(s *Server) { s.noStructured = true } }
 
 func WithGuide(md string) Option { return func(s *Server) { s.guide = md } }
 
@@ -97,42 +100,42 @@ func (s *Server) MCP(version string) *mcp.Server {
 		&mcp.Implementation{Name: "pnp-powershell-mcp-server", Version: version},
 		&mcp.ServerOptions{Instructions: instr, Logger: s.log},
 	)
-	mcp.AddTool(srv, &mcp.Tool{
+	addTool[runArgs, runOut](s, srv, &mcp.Tool{
 		Name:        "pnpRunCmdlet",
 		Title:       "Run PnP.PowerShell expression",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
 		Description: "Run a PnP.PowerShell expression in a fresh pwsh process ($ErrorActionPreference=Stop). Cmdlet names and parameters are validated against the installed module first. Use ConvertTo-Json for structured output. Requires prior Connect-PnPOnline (token cache). Destructive operations ask the user for confirmation first.",
-	}, guard[runArgs, runOut](s, "pnpRunCmdlet", s.runCmdlet))
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "pnpRunCmdlet", s.runCmdlet)
+	addTool[docsArgs, docsOut](s, srv, &mcp.Tool{
 		Name:        "pnpGetCmdletDocs",
 		Title:       "Get cmdlet documentation",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Get the up-to-date documentation (syntax, parameters, examples) for a PnP.PowerShell cmdlet. Call this before using a cmdlet.",
-	}, guard[docsArgs, docsOut](s, "pnpGetCmdletDocs", s.getCmdletDocs))
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "pnpGetCmdletDocs", s.getCmdletDocs)
+	addTool[searchArgs, searchOut](s, srv, &mcp.Tool{
 		Name:        "pnpSearchCmdlets",
 		Title:       "Search PnP cmdlets",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Search the installed PnP.PowerShell cmdlets by keyword.",
-	}, guard[searchArgs, searchOut](s, "pnpSearchCmdlets", s.searchCmdlets))
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "pnpSearchCmdlets", s.searchCmdlets)
+	addTool[refreshArgs, refreshOut](s, srv, &mcp.Tool{
 		Name:        "pnpRefreshCmdlets",
 		Title:       "Refresh cmdlet catalog",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), IdempotentHint: true, OpenWorldHint: ptr(true)},
 		Description: "Rebuild the cmdlet catalog from the installed module, optionally installing the latest version from PSGallery first (update=true needs the user's confirmation).",
-	}, guard[refreshArgs, refreshOut](s, "pnpRefreshCmdlets", s.refreshCmdlets))
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "pnpRefreshCmdlets", s.refreshCmdlets)
+	addTool[struct{}, moduleOut](s, srv, &mcp.Tool{
 		Name:        "pnpGetModuleInfo",
 		Title:       "Show module info",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Show the installed PnP.PowerShell version and catalog status.",
-	}, guard[struct{}, moduleOut](s, "pnpGetModuleInfo", s.moduleInfo))
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "pnpGetModuleInfo", s.moduleInfo)
+	addTool[connectionArgs, connectionOut](s, srv, &mcp.Tool{
 		Name:        "pnpTestConnection",
 		Title:       "Test SharePoint connection",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Connect to a SharePoint site and read its title and URL to verify access. Uses the configured automatic connection when --url is set; otherwise provide siteUrl and either clientId or a configured persisted connection/profile. Does not return credentials or tokens.",
-	}, guard[connectionArgs, connectionOut](s, "pnpTestConnection", s.testConnection))
+	}, "pnpTestConnection", s.testConnection)
 	s.addPromptsAndResources(srv)
 	return srv
 }
@@ -182,4 +185,15 @@ func guard[In, Out any](s *Server, name string, h func(context.Context, *mcp.Cal
 		typed, _ := o.(Out)
 		return res, typed, err
 	}
+}
+
+func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, name string, h func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, any, error)) {
+	if s.noStructured {
+		mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+			res, _, err := guard[In, Out](s, name, h)(ctx, req, in)
+			return res, nil, err
+		})
+		return
+	}
+	mcp.AddTool(srv, t, guard[In, Out](s, name, h))
 }

@@ -115,7 +115,7 @@ func TestSearchCmdlets(t *testing.T) {
 func TestModuleInfo(t *testing.T) {
 	s := newTestServer(t, "", &fakeRunner{})
 	r, _, _ := s.moduleInfo(context.Background(), nil, struct{}{})
-	if out := text(t, r); !strings.Contains(out, `"installedVersion": "1.2.3"`) || !strings.Contains(out, `"cmdletCount": 3`) {
+	if out := text(t, r); !strings.Contains(out, "1.2.3 (3 cmdlets)") {
 		t.Errorf("unexpected: %s", out)
 	}
 }
@@ -260,7 +260,7 @@ func TestRunCmdletTruncatesLargeOutput(t *testing.T) {
 
 	r, _, _ := s.runCmdlet(context.Background(), nil, runArgs{Expression: "Get-Date", MaxChars: 2000})
 	out := text(t, r)
-	if r.IsError || len(out) > 2000+600 || !strings.Contains(out, "[TRUNCATED] Showing") || !strings.Contains(out, "of 501 items") {
+	if r.IsError || len(out) > 2000+600 || !strings.Contains(out, "[TRUNCATED]** Showing") || !strings.Contains(out, "of 501 items") {
 		t.Errorf("unexpected (len %d): %.300s", len(out), out)
 	}
 	r, _, _ = s.runCmdlet(context.Background(), nil, runArgs{Expression: "Get-Date", MaxChars: 200000})
@@ -304,13 +304,13 @@ func TestModuleInfoReportsProblems(t *testing.T) {
 	s := newTestServer(t, "", &fakeRunner{err: fmt.Errorf("%w: x", pwsh.ErrNotFound)})
 	r, _, _ := s.moduleInfo(context.Background(), nil, struct{}{})
 	out := text(t, r)
-	if !strings.Contains(out, `"healthy": false`) || !strings.Contains(out, "not found in PATH") || !strings.Contains(out, `"installedVersion": "1.2.3"`) {
+	if !strings.Contains(out, "**Healthy**: false") || !strings.Contains(out, "not found in PATH") || !strings.Contains(out, "1.2.3 (3 cmdlets)") {
 		t.Errorf("unexpected: %s", out)
 	}
 
 	s = newTestServer(t, "", &fakeRunner{res: pwsh.Result{Stdout: `{"psVersion":"7.6.4","moduleVersion":"3.4.1"}`}})
 	r, _, _ = s.moduleInfo(context.Background(), nil, struct{}{})
-	if out := text(t, r); !strings.Contains(out, `"healthy": true`) || !strings.Contains(out, `"powershellVersion": "7.6.4"`) {
+	if out := text(t, r); !strings.Contains(out, "**Healthy**: true") || !strings.Contains(out, "**PowerShell**: 7.6.4") {
 		t.Errorf("unexpected: %s", out)
 	}
 }

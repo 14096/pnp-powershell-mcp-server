@@ -37,7 +37,7 @@ To build from source, additionally: Go (see `go.mod`).
 git clone https://github.com/14096/pnp-powershell-mcp-server.git
 cd pnp-powershell-mcp-server
 make build        # -> bin/pnp-powershell-mcp-server
-bin/pnp-powershell-mcp-server version   # print the version, e.g. v0.1.0
+bin/pnp-powershell-mcp-server version   # print the version, e.g. v0.2.0
 ```
 
 Or install straight from GitHub with Go (the binary lands in `$(go env GOPATH)/bin`):
@@ -206,15 +206,16 @@ cmdlet search and docs; for real tenant access use the local binary.
 All flags also have an environment variable where listed. Run with `--help` for
 the full text.
 
-| Flag                               | Env var                                             | Purpose                                                                           |
-| ---------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `--url`, `--client-id`, `--tenant` | `PNP_MCP_URL`, `PNP_MCP_CLIENTID`, `PNP_MCP_TENANT` | Connect automatically to one site before every run                                |
-| `--persisted-connections`          | `PNP_MCP_PERSISTED_CONNECTIONS`                     | JSON array (or `@file`) of tenants and client IDs whose persisted login is reused |
-| `--strict-connections`             | `PNP_MCP_STRICT_CONNECTIONS=1`                      | Refuse `Connect-PnPOnline` to tenants not in `--persisted-connections`            |
-| `--pass-env`                       | `PNP_MCP_PASS_ENV`                                  | Extra environment variable names to pass to PowerShell                            |
-| `--elicitation`                    |                                                     | Use the client's native confirmation prompt                                       |
-| `--debug`                          |                                                     | Verbose logging to stderr (includes executed expressions)                         |
-| `--version`, `version`             |                                                     | Print the version and exit                                                        |
+| Flag                               | Env var                                             | Purpose                                                                                               |
+| ---------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--url`, `--client-id`, `--tenant` | `PNP_MCP_URL`, `PNP_MCP_CLIENTID`, `PNP_MCP_TENANT` | Connect automatically to one site before every run                                                    |
+| `--persisted-connections`          | `PNP_MCP_PERSISTED_CONNECTIONS`                     | JSON array (or `@file`) of tenants and client IDs whose persisted login is reused                     |
+| `--strict-connections`             | `PNP_MCP_STRICT_CONNECTIONS=1`                      | Refuse `Connect-PnPOnline` to tenants not in `--persisted-connections`                                |
+| `--no-structured-output`           | `PNP_MCP_NO_STRUCTURED_OUTPUT=1`                    | Return only the Markdown text, no `structuredContent`/output schemas (for clients that show raw JSON) |
+| `--pass-env`                       | `PNP_MCP_PASS_ENV`                                  | Extra environment variable names to pass to PowerShell                                                |
+| `--elicitation`                    |                                                     | Use the client's native confirmation prompt                                                           |
+| `--debug`                          |                                                     | Verbose logging to stderr (includes executed expressions)                                             |
+| `--version`, `version`             |                                                     | Print the version and exit                                                                            |
 
 ## Tools
 
@@ -237,12 +238,13 @@ Recommended flow: search -> docs -> run.
   `pnpInventoryLists`, `pnpFindCmdlet`, `pnpTeamsOverview`.
 
 Every tool also returns **structured content** with a published output schema,
-next to the text block (which is unchanged). Each result has an `ok` flag (`false`
+next to the text block, which is formatted as Markdown (see
+[Output and performance](#output-and-performance)). Each result has an `ok` flag (`false`
 on errors). Highlights: `pnpSearchCmdlets` returns `results[{name, synopsis}]`;
-`pnpRunCmdlet` returns `output`, the parsed JSON in `data` when the output is
+`pnpRunCmdlet` returns the parsed JSON in `data` when the output is
 complete valid JSON, plus `truncated`, `confirmationRequired`, `confirmationToken`,
-`cancelled` and `undocumentedCmdlets`; `pnpGetCmdletDocs` returns `markdown`,
-`source` and `moduleVersion`; `pnpGetModuleInfo` and `pnpRefreshCmdlets` return
+`cancelled` and `undocumentedCmdlets`; `pnpGetCmdletDocs` returns `source` and
+`moduleVersion` (the documentation itself is in the text block); `pnpGetModuleInfo` and `pnpRefreshCmdlets` return
 versions and counts.
 
 `pnpRunCmdlet` runs each expression in a fresh `pwsh` process with
@@ -333,6 +335,19 @@ analysis can never be complete. Also:
 
 ## Output and performance
 
+- **Markdown text:** the text block is Markdown so it reads the same in any
+  client. A JSON array of objects becomes a table (up to 50 rows and 8 columns,
+  cells cut at 80 characters, columns in JSON key order), a JSON object becomes a `- **key**: value` list,
+  and other JSON is shown in a fenced `json` block. Warnings are a bullet list
+  and notices are `> **Note:**` blockquotes. Docs, search, module status and
+  connection results share the same `###` title plus list layout. Text blocks
+  carry `audience: ["user", "assistant"]` annotations.
+- **Structured content only for data:** `structuredContent` holds the typed
+  result and does not repeat the text. If a client shows that JSON instead of
+  the Markdown, start the server with `--no-structured-output` (or
+  `PNP_MCP_NO_STRUCTURED_OUTPUT=1`) to return only the text block. In that mode
+  JSON that a table would shorten (more than 50 rows or 8 columns, or long
+  values) is returned in full as a fenced `json` block instead.
 - **Compact output:** valid JSON (for example from `ConvertTo-Json`) is compacted
   before it is returned, which saves tokens.
 - **Paging:** pass `offset` to `pnpRunCmdlet` to continue after a truncated

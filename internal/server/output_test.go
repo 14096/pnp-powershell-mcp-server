@@ -118,3 +118,42 @@ func TestFormatOutputAtPagesText(t *testing.T) {
 		t.Errorf("expected end of result: %s", got)
 	}
 }
+
+func TestRenderJSONMarkdown(t *testing.T) {
+	got := renderJSONMarkdown(`[{"Title":"A|B","Id":1},{"Title":"C","Id":2}]`, false)
+	if !strings.Contains(got, "| Title | Id |") || !strings.Contains(got, `A\|B`) || !strings.Contains(got, "**2 item(s)**") {
+		t.Errorf("table: %s", got)
+	}
+	if got := renderJSONMarkdown(`{"Title":"A","Id":1}`, false); got != "- **Id**: 1\n- **Title**: A" {
+		t.Errorf("object: %s", got)
+	}
+	if got := renderJSONMarkdown(`[1,2]`, false); !strings.HasPrefix(got, "```json") {
+		t.Errorf("fallback: %s", got)
+	}
+}
+
+func TestRenderJSONMarkdownLossless(t *testing.T) {
+	long := `[{"A":"` + strings.Repeat("x", 200) + `"}]`
+	if got := renderJSONMarkdown(long, false); !strings.HasPrefix(got, "**1 item(s)**") {
+		t.Errorf("lossy table expected: %.60s", got)
+	}
+	if got := renderJSONMarkdown(long, true); !strings.HasPrefix(got, "```json") || !strings.Contains(got, strings.Repeat("x", 200)) {
+		t.Errorf("lossless fallback expected: %.60s", got)
+	}
+}
+
+func TestFenceAndHeadings(t *testing.T) {
+	if got := fence("a ``` b", "text"); !strings.HasPrefix(got, "````text") {
+		t.Errorf("fence: %s", got)
+	}
+	if got := demoteHeadings("# T\n```\n# keep\n```\n## S", 3); got != "#### T\n```\n# keep\n```\n##### S" {
+		t.Errorf("headings: %s", got)
+	}
+}
+
+func TestFormatOutputPartsSeparatesNotice(t *testing.T) {
+	body, notice := formatOutputParts("line one\n\n[x] literal\n"+strings.Repeat("y", 300), 100, 0)
+	if !strings.HasPrefix(notice, "[TRUNCATED]") || strings.Contains(notice, "literal") || !strings.Contains(body, "[x] literal") {
+		t.Errorf("body=%q notice=%q", body, notice)
+	}
+}

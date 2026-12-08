@@ -30,4 +30,8 @@ Valid JSON is compacted automatically. Large responses may be truncated; the res
 - The `pnp://best-practices` resource provides the repository's [best-practices guide](https://github.com/14096/pnp-powershell-mcp-server/blob/main/best-practices.md).
 - Read-only prompt starting points are `pnpAuditSitePermissions`, `pnpInventoryLists`, `pnpFindCmdlet`, and `pnpTeamsOverview`. Clients may expose prompts as slash commands.
 
-Tool results include structured content alongside readable text. Results have an `ok` flag; for example, `pnpGetCmdletDocs` includes markdown, source, and module version, while `pnpRunCmdlet` can return output, parsed JSON data, truncation status, and confirmation details.
+Tool results include a Markdown text block alongside structured content. The text is formatted the same way in every client: JSON arrays of objects become tables (up to 50 rows and 8 columns, in JSON key order), JSON objects become `key: value` lists, other JSON is shown in a fenced block, and warnings and notices are lists and blockquotes.
+
+Structured results have an `ok` flag; for example, `pnpGetCmdletDocs` includes the source and module version, while `pnpRunCmdlet` can return parsed JSON data, truncation status, and confirmation details. The structured content does not repeat the text.
+
+If your client shows the structured JSON instead of the Markdown text, start the server with `--no-structured-output` (or set `PNP_MCP_NO_STRUCTURED_OUTPUT=1`) to return only the text block. In that mode, JSON that a table would shorten (more than 50 rows or 8 columns, or long values) is returned in full in a fenced block instead.

@@ -21,7 +21,7 @@ import (
 	"github.com/14096/pnp-powershell-mcp-server/internal/server"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 func resolveVersion() string {
 	if version != "dev" && version != "" {
@@ -81,6 +81,7 @@ func run() error {
 	persistedSpec := flag.String("persisted-connections", os.Getenv("PNP_MCP_PERSISTED_CONNECTIONS"), `JSON array like [{"tenant":"contoso","clientId":"<app-id>","name":"optional-profile-name"}] (or @file) of tenants whose persisted login is reused when an expression runs Connect-PnPOnline -Url for them without -ClientId (env PNP_MCP_PERSISTED_CONNECTIONS)`)
 	strict := flag.Bool("strict-connections", os.Getenv("PNP_MCP_STRICT_CONNECTIONS") == "1", "refuse Connect-PnPOnline -Url to a tenant that is not in --persisted-connections instead of falling back to PnP's own token cache (env PNP_MCP_STRICT_CONNECTIONS=1)")
 	passEnv := flag.String("pass-env", os.Getenv("PNP_MCP_PASS_ENV"), "comma-separated names of extra environment variables to pass to PowerShell (by default only a safe subset such as PATH and HOME is inherited), e.g. AZURE_CLIENT_ID,AZURE_CLIENT_SECRET (env PNP_MCP_PASS_ENV)")
+	noStructured := flag.Bool("no-structured-output", os.Getenv("PNP_MCP_NO_STRUCTURED_OUTPUT") == "1", "return only the Markdown text block, without structuredContent or output schemas, for clients that show structured JSON instead of the text (env PNP_MCP_NO_STRUCTURED_OUTPUT=1)")
 	debug := flag.Bool("debug", false, "verbose logging to stderr (includes executed expressions)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
@@ -130,6 +131,9 @@ func run() error {
 	}
 	if len(persisted) > 0 {
 		opts = append(opts, server.WithPersistedConnections(persisted))
+	}
+	if *noStructured {
+		opts = append(opts, server.WithoutStructuredContent())
 	}
 	if *strict {
 		opts = append(opts, server.WithStrictConnections())

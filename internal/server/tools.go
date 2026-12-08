@@ -50,12 +50,12 @@ func resultWithError(text string, out any) (*mcp.CallToolResult, any, error) {
 }
 
 func result(text string, isError bool) (*mcp.CallToolResult, any, error) {
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: isError}, nil, nil
+	tc := &mcp.TextContent{Text: text, Annotations: &mcp.Annotations{Audience: []mcp.Role{"user", "assistant"}}}
+	return &mcp.CallToolResult{Content: []mcp.Content{tc}, IsError: isError}, nil, nil
 }
 
 type runOut struct {
 	Ok                   bool     `json:"ok" jsonschema:"true when the expression ran successfully"`
-	Output               string   `json:"output,omitempty" jsonschema:"the text output as returned in the content block"`
 	Data                 any      `json:"data,omitempty" jsonschema:"parsed JSON when the output is complete, valid JSON"`
 	Truncated            bool     `json:"truncated,omitempty" jsonschema:"true when the output was cut"`
 	ConfirmationRequired bool     `json:"confirmationRequired,omitempty" jsonschema:"true when nothing ran because the user must confirm risky operations"`
@@ -70,7 +70,6 @@ type docsOut struct {
 	Cmdlet        string `json:"cmdlet,omitempty"`
 	ModuleVersion string `json:"moduleVersion,omitempty"`
 	Source        string `json:"source,omitempty" jsonschema:"online or local"`
-	Markdown      string `json:"markdown,omitempty" jsonschema:"the documentation text"`
 }
 
 type searchResult struct {
@@ -204,16 +203,27 @@ func (s *Server) runCmdlet(ctx context.Context, req *mcp.CallToolRequest, a runA
 		return result(msg, true)
 	}
 
-	out := formatOutputAt(res.Stdout, clampMaxChars(a.MaxChars), a.Offset)
+	out, notice := formatOutputParts(res.Stdout, clampMaxChars(a.MaxChars), a.Offset)
+	if looksLikeJSON(out) {
+		if notice == "" && !res.Truncated {
+			out = renderJSONMarkdown(out, s.noStructured)
+		} else {
+			out = fence(out, "json")
+		}
+	}
+	truncatedPage := strings.HasPrefix(notice, "[TRUNCATED]")
+	if notice != "" {
+		out += noticeBlock(notice)
+	}
 	if res.Truncated {
-		out += "\n\n[TRUNCATED] Output exceeded the server's capture limit and was cut. " + narrowHint
+		out += "\n\n> **[TRUNCATED]** Output exceeded the server's capture limit and was cut. " + narrowHint
 	}
 	if len(missing) > 0 {
-		out += "\n\n[NOTE] Docs not consulted this session for: " + strings.Join(missing, ", ") +
-			". Verify with pnpGetCmdletDocs before relying on or repeating this."
+		out += note("Docs not consulted this session for: " + strings.Join(missing, ", ") +
+			". Verify with pnpGetCmdletDocs before relying on or repeating this.")
 	}
 	if len(limitNotes) > 0 {
-		out += "\n\n[NOTE] " + strings.Join(limitNotes, "; ") + "."
+		out += note(strings.Join(limitNotes, "; ") + ".")
 	}
 	var warnings []string
 	for _, l := range strings.Split(strings.TrimSpace(res.Stderr), "\n") {
@@ -222,9 +232,9 @@ func (s *Server) runCmdlet(ctx context.Context, req *mcp.CallToolRequest, a runA
 		}
 	}
 	if len(warnings) > 0 {
-		out += "\n\n[WARNINGS]\n" + strings.Join(warnings, "\n")
+		out += warningsBlock(warnings)
 	}
-	data := runOut{Ok: true, Output: out, Truncated: res.Truncated || strings.Contains(out, "\n\n[TRUNCATED] "), UndocumentedCmdlets: missing, Warnings: warnings}
+	data := runOut{Ok: true, Truncated: res.Truncated || truncatedPage, UndocumentedCmdlets: missing, Warnings: warnings}
 	if trimmed := strings.TrimSpace(res.Stdout); trimmed != "" && (trimmed[0] == '{' || trimmed[0] == '[') && !data.Truncated && a.Offset <= 0 {
 		var v any
 		if json.Unmarshal([]byte(trimmed), &v) == nil {
@@ -262,23 +272,23 @@ func (s *Server) getCmdletDocs(ctx context.Context, _ *mcp.CallToolRequest, a do
 			return fail("%s does not exist in installed PnP.PowerShell %s. Similar: %s", name, cat.Version, strings.Join(similar, ", "))
 		}
 		name = c.Name
-		fmt.Fprintf(&sb, "Module version: PnP.PowerShell %s\n", cat.Version)
+		fmt.Fprintf(&sb, "### %s\n\n- **Module version**: PnP.PowerShell %s\n", name, cat.Version)
 	}
 
 	md, err := s.docs.Fetch(ctx, name, version)
 	if err == nil {
 		source = "online"
-		fmt.Fprintf(&sb, "Source: online docs (%s%s)\n\n%s", docs.SiteURL, name, md)
+		fmt.Fprintf(&sb, "- **Source**: online docs (%s%s)\n\n%s", docs.SiteURL, name, demoteHeadings(md, 3))
 	} else {
 		r, localErr := s.runner.Run(ctx, pwsh.HelpScript, map[string]string{pwsh.EnvCmdlet: name}, 90*time.Second)
 		if localErr != nil || r.ExitCode != 0 {
 			return fail("could not get docs (online: %v; local: %v %s)", err, localErr, strings.TrimSpace(r.Stderr))
 		}
 		source = "local"
-		fmt.Fprintf(&sb, "Source: local Get-Help (online unavailable: %v)\n\n%s", err, r.Stdout)
+		fmt.Fprintf(&sb, "- **Source**: local Get-Help (online unavailable: %v)\n\n%s", err, fence(strings.TrimRight(r.Stdout, "\r\n"), "text"))
 	}
 	s.markConsulted(name)
-	return resultWith(sb.String(), docsOut{Ok: true, Cmdlet: name, ModuleVersion: version, Source: source, Markdown: sb.String()})
+	return resultWith(sb.String(), docsOut{Ok: true, Cmdlet: name, ModuleVersion: version, Source: source})
 }
 
 type searchArgs struct {
@@ -303,14 +313,14 @@ func (s *Server) searchCmdlets(ctx context.Context, _ *mcp.CallToolRequest, a se
 	limit = min(limit, maxSearchLimit)
 	found := cat.SearchWith(catalog.SearchOptions{Query: a.Query, Verb: a.Verb, Noun: a.Noun, Limit: limit})
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "PnP.PowerShell %s (%d cmdlets)\n", cat.Version, len(cat.Commands))
+	fmt.Fprintf(&sb, "### Cmdlet search\n\nPnP.PowerShell %s (%d cmdlets)\n\n", cat.Version, len(cat.Commands))
 	out := searchOut{Ok: true, Version: cat.Version, CmdletCount: len(cat.Commands), Query: a.Query}
 	if len(found) == 0 {
 		fmt.Fprintf(&sb, "No cmdlets matched %q. Try fewer or broader keywords (e.g. a noun like 'list' or 'site').", a.Query)
 		return resultWith(sb.String(), out)
 	}
 	for _, c := range found {
-		fmt.Fprintf(&sb, "- %s: %s\n", c.Name, c.Synopsis)
+		fmt.Fprintf(&sb, "- `%s`: %s\n", c.Name, c.Synopsis)
 		out.Results = append(out.Results, searchResult{Name: c.Name, Synopsis: c.Synopsis})
 	}
 	shown := map[string]bool{}
@@ -323,9 +333,9 @@ func (s *Server) searchCmdlets(ctx context.Context, _ *mcp.CallToolRequest, a se
 		}
 	}
 	if len(out.Related) > 0 {
-		fmt.Fprintf(&sb, "\nRelated to %s: %s\n", found[0].Name, strings.Join(out.Related, ", "))
+		fmt.Fprintf(&sb, "\n**Related to `%s`**: %s\n", found[0].Name, "`"+strings.Join(out.Related, "`, `")+"`")
 	}
-	sb.WriteString("\nNext: pnpGetCmdletDocs for the cmdlet you need, then pnpRunCmdlet.")
+	sb.WriteString("\n> **Next:** pnpGetCmdletDocs for the cmdlet you need, then pnpRunCmdlet.")
 	return resultWith(sb.String(), out)
 }
 
@@ -416,11 +426,23 @@ func (s *Server) moduleInfo(ctx context.Context, _ *mcp.CallToolRequest, _ struc
 	} else {
 		info.CatalogError = err.Error()
 	}
-	b, err := json.MarshalIndent(info, "", "  ")
-	if err != nil {
-		return fail("%v", err)
+	var sb strings.Builder
+	sb.WriteString("### PnP.PowerShell module status\n\n")
+	fmt.Fprintf(&sb, "- **Healthy**: %t\n- **PowerShell**: %s\n", info.Healthy, info.PowerShellVersion)
+	if info.InstalledVersion != "" {
+		fmt.Fprintf(&sb, "- **PnP.PowerShell**: %s (%d cmdlets)\n", info.InstalledVersion, info.CmdletCount)
+		fmt.Fprintf(&sb, "- **Catalog updated**: %s\n", info.CatalogUpdatedAt.Format(time.RFC3339))
 	}
-	return resultWith(string(b), info)
+	if info.CatalogError != "" {
+		fmt.Fprintf(&sb, "- **Catalog error**: %s\n", info.CatalogError)
+	}
+	if len(info.Problems) > 0 {
+		sb.WriteString("\n**Problems**\n")
+		for _, p := range info.Problems {
+			sb.WriteString("- " + p + "\n")
+		}
+	}
+	return resultWith(strings.TrimRight(sb.String(), "\n"), info)
 }
 
 const connectionProbe = `$web = Get-PnPWeb -Includes Title, Url
@@ -476,7 +498,7 @@ func (s *Server) testConnection(ctx context.Context, req *mcp.CallToolRequest, a
 		return resultWithError(tagError+"PowerShell completed without confirming a SharePoint site connection.", connectionOut{})
 	}
 	out.Ok = true
-	message := fmt.Sprintf("Connected to SharePoint site.\nTitle: %s\nURL: %s", out.SiteTitle, out.SiteURL)
+	message := fmt.Sprintf("### Connected to SharePoint site\n\n- **Title**: %s\n- **URL**: %s", out.SiteTitle, out.SiteURL)
 	return resultWith(message, out)
 }
 
