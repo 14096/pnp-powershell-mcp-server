@@ -3,6 +3,10 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.1] - 2026-12-14
+
+- fix: confirmation requests no longer fail when a client sends the `command` or `reason` of an action as an array of strings instead of a single string. Arrays are accepted, and when there are several items each is quoted (`"a", "b"`) so they can't be confused with one command containing a comma.
+
 ## [0.2.0] - 2026-12-08
 
 - Tool output is now Markdown so it looks the same in every client: JSON arrays of objects become tables (up to 50 rows, 8 columns), objects become `key: value` lists, other JSON is fenced, and warnings and notes are a list and blockquotes. Docs, search, module status and connection results use a consistent `###` title and list layout. Text blocks carry `audience` annotations.

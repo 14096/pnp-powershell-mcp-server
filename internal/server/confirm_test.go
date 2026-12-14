@@ -215,3 +215,30 @@ func TestUpdateRequiresConfirmation(t *testing.T) {
 		t.Error("a plain refresh needs no confirmation")
 	}
 }
+
+func TestParseConfirmationRequestFlexibleStrings(t *testing.T) {
+	cases := []struct {
+		name, in, command, reason string
+	}{
+		{"strings", `{"confirmationRequired":true,"actions":[{"command":"Remove-PnPList","reason":"destructive"}]}`, "Remove-PnPList", "destructive"},
+		{"arrays", `{"confirmationRequired":true,"actions":[{"command":["Remove-PnPList","Remove-PnPFile"],"reason":["destructive","writes files"]}]}`, `"Remove-PnPList", "Remove-PnPFile"`, `"destructive", "writes files"`},
+		{"empty array", `{"confirmationRequired":true,"actions":[{"command":[],"reason":"x"}]}`, "", "x"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req, err := parseConfirmationRequest(c.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(req.Actions) != 1 || req.Actions[0].Command.String() != c.command || req.Actions[0].Reason.String() != c.reason {
+				t.Fatalf("got %+v", req.Actions)
+			}
+		})
+	}
+	if got := describe([]action{{Command: flexString{"a, b"}}, {Command: flexString{"a", "b"}}}); got != "- a, b: \n- \"a\", \"b\": " {
+		t.Fatalf("ambiguous output: %q", got)
+	}
+	if _, err := parseConfirmationRequest(`{"actions":[{"command":5}]}`); err == nil {
+		t.Fatal("expected error for non-string command")
+	}
+}

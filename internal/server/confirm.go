@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,9 +18,39 @@ import (
 
 const confirmationTTL = 5 * time.Minute
 
+type flexString []string
+
+func (f *flexString) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*f = flexString{s}
+		return nil
+	}
+	var parts []string
+	if err := json.Unmarshal(b, &parts); err != nil {
+		return err
+	}
+	*f = flexString(parts)
+	return nil
+}
+
+func (f flexString) String() string {
+	switch len(f) {
+	case 0:
+		return ""
+	case 1:
+		return f[0]
+	}
+	q := make([]string, len(f))
+	for i, p := range f {
+		q[i] = strconv.Quote(p)
+	}
+	return strings.Join(q, ", ")
+}
+
 type action struct {
-	Command string `json:"command"`
-	Reason  string `json:"reason"`
+	Command flexString `json:"command"`
+	Reason  flexString `json:"reason"`
 }
 
 type confirmationRequest struct {
